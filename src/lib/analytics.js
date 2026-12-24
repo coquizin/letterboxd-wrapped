@@ -1,52 +1,17 @@
-const MONTHS_PT = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-]
-
-const MONTHS_SHORT_PT = [
-  'Jan',
-  'Fev',
-  'Mar',
-  'Abr',
-  'Mai',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Set',
-  'Out',
-  'Nov',
-  'Dez',
-]
-
-const WEEKDAYS_PT = [
-  'Domingo',
-  'Segunda',
-  'Terça',
-  'Quarta',
-  'Quinta',
-  'Sexta',
-  'Sábado',
-]
+import { getAnalyticsLocale } from './analyticsLocale.js'
 
 const RATING_BUCKETS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]
 
 const AVG_FALLBACK_RUNTIME_MIN = 112
 
 function parseLocalDate(dateStr) {
-  if (!dateStr) return null
+  if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null
   const [y, m, d] = dateStr.split('-').map(Number)
   if (!y || !m || !d) return null
-  return new Date(y, m - 1, d)
+  const date = new Date(`${dateStr}T00:00:00`)
+  // Date constructors normalize impossible days (e.g. February 30) into March.
+  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null
+  return date
 }
 
 function toDateKey(date) {
@@ -56,10 +21,9 @@ function toDateKey(date) {
   return `${y}-${m}-${d}`
 }
 
-function formatDatePt(dateStr) {
+function formatDate(dateStr, copy) {
   const dt = parseLocalDate(dateStr)
-  if (!dt) return ''
-  return `${dt.getDate()} de ${MONTHS_PT[dt.getMonth()].toLowerCase()}`
+  return dt ? copy.formatDate(dt) : ''
 }
 
 function computeStreaks(sortedDateKeys) {
@@ -93,44 +57,17 @@ function computeStreaks(sortedDateKeys) {
   return { longest: best, start: bestStart, end: bestEnd }
 }
 
-function classifyCritic(avgRating, totalRated) {
-  if (!totalRated) {
-    return {
-      label: 'Mistério Silencioso',
-      desc: 'Você assistiu sem deixar rastros de estrelas — puro cinema por instinto.',
-    }
-  }
-  if (avgRating >= 4.2) {
-    return {
-      label: 'Coração Generoso',
-      desc: 'Você encontra magia quase em toda tela que se acende.',
-    }
-  }
-  if (avgRating >= 3.6) {
-    return {
-      label: 'Curador Otimista',
-      desc: 'Boa curadoria: escolhe bem o que vê e sabe premiar grandes obras.',
-    }
-  }
-  if (avgRating >= 3.1) {
-    return {
-      label: 'Crítico Equilibrado',
-      desc: 'Justo com a nota e criterioso na hora de soltar cinco estrelas.',
-    }
-  }
-  if (avgRating >= 2.6) {
-    return {
-      label: 'Olhar Exigente',
-      desc: 'Seu 4★ vale ouro — impressionar você exige direção impecável.',
-    }
-  }
-  return {
-    label: 'Rigor de Festival',
-    desc: 'Poucos sobrevivem ao seu crivo. Cada obra-prima é conquista rara.',
-  }
+function classifyCritic(avgRating, totalRated, copy) {
+  let key = 'rigorous'
+  if (!totalRated) key = 'silent'
+  else if (avgRating >= 4.2) key = 'generous'
+  else if (avgRating >= 3.6) key = 'optimistic'
+  else if (avgRating >= 3.1) key = 'balanced'
+  else if (avgRating >= 2.6) key = 'demanding'
+  return { ...copy.critics[key] }
 }
 
-function buildPersonality(stats) {
+function buildPersonality(stats, copy) {
   const {
     totalLogs,
     rewatchPct,
@@ -143,65 +80,67 @@ function buildPersonality(stats) {
   } = stats
 
   const traits = []
-  if (totalLogs >= 150) traits.push('Maratonista Implacável')
-  else if (totalLogs >= 80) traits.push('Assíduo da Sessão')
-  else if (totalLogs >= 40) traits.push('Ritmo Constante')
-  else traits.push('Sessões Selecionadas')
+  if (totalLogs >= 150) traits.push(copy.traits.marathon)
+  else if (totalLogs >= 80) traits.push(copy.traits.regular)
+  else if (totalLogs >= 40) traits.push(copy.traits.steady)
+  else traits.push(copy.traits.selective)
 
-  if (rewatchPct >= 25) traits.push('Apegado aos Clássicos')
-  if (likesPct >= 45) traits.push('Coração Fácil')
-  if (longestStreak >= 7) traits.push(`Sequência de ${longestStreak} dias`)
-  if (olderCountPct >= 35) traits.push('Viajante do Tempo')
+  if (rewatchPct >= 25) traits.push(copy.traits.rewatch)
+  if (likesPct >= 45) traits.push(copy.traits.likes)
+  if (longestStreak >= 7) traits.push(copy.traits.streak(longestStreak))
+  if (olderCountPct >= 35) traits.push(copy.traits.timeTraveler)
   if (favoriteDecade && favoriteDecade.decade <= 1990) {
-    traits.push(`Nostálgico dos ${favoriteDecade.label}`)
+    traits.push(copy.traits.nostalgic(favoriteDecade.label))
   }
 
-  let title = 'Cinéfilo de Sofá'
-  let subtitle = 'Um ano inteiro guiado por boas histórias na tela.'
+  let key = 'default'
   let accent = 'orange'
 
   if (totalLogs >= 180) {
-    title = 'Projetor Ambulante'
-    subtitle = 'Mais de um filme a cada dois dias. Sua sala já virou festival permanente.'
+    key = 'prolific'
     accent = 'green'
   } else if (rewatchPct >= 28) {
-    title = 'Guardião dos Rewatches'
-    subtitle = 'Você sabe que um grande filme merece voltar para casa mais de uma vez.'
+    key = 'rewatch'
     accent = 'orange'
   } else if (favoriteDecade && favoriteDecade.decade <= 1980) {
-    title = 'Arqueólogo da Película'
-    subtitle = `Seu radar apontou forte para os ${favoriteDecade.label}, onde mora o charme clássico.`
+    key = 'classic'
     accent = 'blue'
   } else if (longestStreak >= 10) {
-    title = 'Maratonista de Ouro'
-    subtitle = `${longestStreak} dias seguidos sem deixar a tela esfriar. Disciplina digna de Oscar.`
+    key = 'streak'
     accent = 'green'
   } else if (avgRating !== null && avgRating <= 3.0) {
-    title = 'Jurado de Cannes'
-    subtitle = 'Critério afiado e zero medo de dar nota baixa. Cinema sério se vê aqui.'
+    key = 'critical'
     accent = 'blue'
   } else if (avgRating !== null && avgRating >= 4.0) {
-    title = 'Entusiasta da Sétima Arte'
-    subtitle = 'Você escolhe bem e celebra cada filme que te emociona.'
+    key = 'enthusiast'
     accent = 'orange'
   } else if (mostActiveWeekday && (mostActiveWeekday.index === 5 || mostActiveWeekday.index === 6)) {
-    title = 'Ritual de Fim de Semana'
-    subtitle = `Quando chega ${mostActiveWeekday.name.toLowerCase()}, nada supera apertar o play.`
+    key = 'weekend'
     accent = 'blue'
   }
 
-  return { title, subtitle, accent, traits: traits.slice(0, 4) }
+  const { title, subtitle } = copy.personalities[key]
+  return {
+    title,
+    subtitle: typeof subtitle === 'function'
+      ? subtitle({ decade: favoriteDecade?.label, days: longestStreak, weekday: mostActiveWeekday?.name })
+      : subtitle,
+    accent,
+    traits: traits.slice(0, 4),
+  }
 }
 
 /**
- * Generates a full Wrapped summary from raw diary entries for a target year.
+ * Generates a full Wrapped summary from valid, dated diary entries for a target year.
+ * Supported locales: pt-BR (default), en, zh-CN, ja. Unknown locales use pt-BR.
  */
-export function buildWrappedAnalytics({ profile, entries, year, source = 'live' }) {
+export function buildWrappedAnalytics({ profile, entries, year, source = 'live', locale = 'pt-BR' }) {
+  const copy = getAnalyticsLocale(locale)
   const targetYear = Number(year) || new Date().getFullYear()
   const yearEntries = (entries || [])
     .filter((e) => {
-      if (!e.watchedDate) return true
-      return Number(String(e.watchedDate).slice(0, 4)) === targetYear
+      const watchedDate = parseLocalDate(e.watchedDate)
+      return watchedDate !== null && watchedDate.getFullYear() === targetYear
     })
     .sort((a, b) => (a.watchedDate || '').localeCompare(b.watchedDate || ''))
 
@@ -305,8 +244,8 @@ export function buildWrappedAnalytics({ profile, entries, year, source = 'live' 
   // Months
   const monthlyData = monthCounts.map((count, index) => ({
     index,
-    name: MONTHS_PT[index],
-    short: MONTHS_SHORT_PT[index],
+    name: copy.months[index],
+    short: copy.monthsShort[index],
     count,
   }))
   const mostActiveMonth = monthlyData.reduce(
@@ -317,8 +256,8 @@ export function buildWrappedAnalytics({ profile, entries, year, source = 'live' 
   // Weekdays
   const weekdayData = weekdayCounts.map((count, index) => ({
     index,
-    name: WEEKDAYS_PT[index],
-    short: WEEKDAYS_PT[index].slice(0, 3),
+    name: copy.weekdays[index],
+    short: copy.weekdaysShort[index],
     count,
   }))
   const mostActiveWeekday = weekdayData.reduce(
@@ -339,7 +278,7 @@ export function buildWrappedAnalytics({ profile, entries, year, source = 'live' 
     .sort((a, b) => a[0] - b[0])
     .map(([decade, count]) => ({
       decade,
-      label: `${decade}s`,
+      label: copy.decade(decade),
       count,
       pct: releaseYearCount > 0 ? Math.round((count / releaseYearCount) * 100) : 0,
     }))
@@ -376,7 +315,7 @@ export function buildWrappedAnalytics({ profile, entries, year, source = 'live' 
   let busiestDay = null
   for (const [date, count] of dayCounts.entries()) {
     if (!busiestDay || count > busiestDay.count) {
-      busiestDay = { date, count, label: formatDatePt(date) }
+      busiestDay = { date, count, label: formatDate(date, copy) }
     }
   }
 
@@ -395,7 +334,7 @@ export function buildWrappedAnalytics({ profile, entries, year, source = 'live' 
   const firstFilm = yearEntries[0] || null
   const lastFilm = yearEntries[yearEntries.length - 1] || null
 
-  const criticProfile = classifyCritic(avgRating, ratedCount)
+  const criticProfile = classifyCritic(avgRating, ratedCount, copy)
   const personality = buildPersonality({
     totalLogs,
     rewatchPct,
@@ -405,14 +344,14 @@ export function buildWrappedAnalytics({ profile, entries, year, source = 'live' 
     likesPct,
     mostActiveWeekday,
     olderCountPct,
-  })
+  }, copy)
 
   return {
     source,
     year: targetYear,
     profile: {
       username: profile?.username || 'cinefilo',
-      displayName: profile?.displayName || profile?.username || 'Cinéfilo',
+      displayName: profile?.displayName || profile?.username || copy.defaultDisplayName,
       avatarUrl: profile?.avatarUrl || null,
       totalAllTimeFilms: profile?.totalAllTimeFilms || null,
     },
@@ -451,8 +390,8 @@ export function buildWrappedAnalytics({ profile, entries, year, source = 'live' 
     heatmap,
     streaks: {
       longest: streaks.longest,
-      startLabel: formatDatePt(streaks.start),
-      endLabel: formatDatePt(streaks.end),
+      startLabel: formatDate(streaks.start, copy),
+      endLabel: formatDate(streaks.end, copy),
     },
     busiestDay,
     personality,
