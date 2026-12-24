@@ -1413,6 +1413,45 @@ select {
   color: var(--text-secondary);
 }
 
+/* Language controls and per-card downloads */
+.language-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+.language-picker select,
+.topbar-year-select {
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 8px;
+}
+.landing-language { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+.wrapped-topbar, .topbar-left, .topbar-actions { flex-wrap: wrap; gap: 10px; }
+.topbar-user { overflow-wrap: anywhere; }
+.card-column { width: 100%; max-width: 560px; min-width: 0; }
+.slide-body { display: flex; flex: 1; flex-direction: column; }
+.card-download { padding-top: 12px; text-align: center; }
+.card-download .btn-primary { width: 100%; }
+.subtle-download { text-align: right; padding: 8px 4px 0; }
+.download-compact { height: 30px; padding: 0 9px; font-size: 0.72rem; background: transparent; }
+.download-compact:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 3px; }
+.card-download p { font-size: 0.85rem; color: var(--text-secondary); }
+.import-notes { margin: 12px 24px 0; color: var(--text-secondary); font-size: 0.85rem; }
+.import-notes summary { cursor: pointer; }
+.import-notes li { margin-top: 6px; }
+.png-export *, .png-export { animation: none !important; transition: none !important; }
+.png-export .slide-content { padding: 36px 28px; }
+.png-export .slide-heading, .png-export .personality-title { overflow-wrap: anywhere; }
+.png-export .poster-top-row span:first-child { white-space: normal; overflow: visible; }
+.png-export .poster-top-row { align-items: flex-start; }
+.summary-controls { flex-wrap: wrap; }
+:lang(zh-CN), :lang(ja) { line-break: strict; }
+button:disabled { cursor: not-allowed; }
+
 /* Mobile responsiveness */
 @media (max-width: 720px) {
   .lookup-form {
